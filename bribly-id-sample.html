@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bribly ID サンプル</title>
+<style>
+body{font-family:system-ui,"Hiragino Sans","Yu Gothic",sans-serif;margin:0;background:#f1f5f9;color:#0f172a}
+header{background:#1e3a8a;color:#fff;padding:14px 18px;display:flex;justify-content:space-between;align-items:center}
+main{max-width:520px;margin:0 auto;padding:18px}
+.card{background:#fff;border-radius:14px;padding:16px;margin:12px 0;box-shadow:0 1px 3px #0001}
+button{padding:12px 18px;border:0;border-radius:10px;background:#1d4ed8;color:#fff;font-size:16px;font-weight:700}
+</style></head><body>
+<header><b>Bribly ID サンプル</b><span id="who"></span></header>
+<main>
+  <div class="card"><h3 id="hello">読み込み中…</h3>
+    <p>ボタンを押した回数が、<b>自分のデータとして保存</b>されます。ページを開き直しても、別の端末でも、続きから数えられます。</p>
+    <p style="font-size:40px;margin:8px 0" id="n">0</p><button id="plus">+1</button></div>
+  <div class="card"><h3>みんなの記録(ランキング)</h3><ol id="board"></ol></div>
+</main>
+
+<!-- ① Bribly ID の部品を読み込む(この1行だけ) -->
+<script src="https://ken-web17.github.io/hayaken-viewer/bribly-auth.js"></script>
+<script>
+// ② 開始する。appId は、このアプリの名前(半角の小文字・数字・ハイフン)
+Bribly.start({
+  appId: 'sample',
+  name: 'サンプルアプリ',
+  onLogin: async user => {                       // ③ ログインできたとき
+    document.getElementById('hello').textContent = user.name + ' さん、こんにちは';
+    Bribly.badge('#who');                        //    右上に「名前 ログアウト」を表示
+    const d = await Bribly.load('counter');      //    自分のデータを読む
+    show((d && d.n) || 0);
+    showBoard();
+  }
+});
+let n = 0;
+function show(v){ n = v; document.getElementById('n').textContent = n; }
+document.getElementById('plus').onclick = async () => {
+  show(n + 1);
+  await Bribly.save('counter', { n });           // 自分のデータを保存
+  await Bribly.board.set({ score: n });          // みんなが見られる記録も更新
+  showBoard();
+};
+async function showBoard(){
+  const all = (await Bribly.board.all()).sort((a, b) => b.score - a.score).slice(0, 10);
+  document.getElementById('board').innerHTML = all.map(x => '<li>' + String(x.name).replace(/[<>&]/g, '') + ': ' + x.score + '</li>').join('') || '<li>まだ記録がありません</li>';
+}
+</script>
+</body></html>
