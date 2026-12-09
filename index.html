@@ -155,8 +155,8 @@ html.deadbot .fab{bottom:14px}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="common.js?v=3.6.0"></script>
-<script src="legal.js?v=3.6.0"></script>
+<script src="common.js?v=3.7.0"></script>
+<script src="legal.js?v=3.7.0"></script>
 <script>
 function fixReload(){Promise.resolve(typeof auth!='undefined'&&auth.signOut()).finally(()=>location.reload())}
 window.onerror=m=>{document.body.insertAdjacentHTML('afterbegin','<div style="color:#dc2626;padding:14px;white-space:pre-wrap;font:14px sans-serif">エラー: '+String(m)+'\n\nCtrl+Shift+R で再読み込みしても直らないときは、このメッセージを開発者に伝えてください。\n<button onclick="fixReload()" style="margin-top:8px;padding:8px 14px">ログアウトして再読み込み</button></div>')};
@@ -175,12 +175,12 @@ const err=(m,ok)=>{const x=$('#er');if(x){x.textContent=m;x.style.color=ok?'#166
 loadLegal();
 
 /* ---------- ログイン・新規登録 ---------- */
-function loginView(m=''){if(GATE())return gateScreen();show(`<div class=auth><div class=box>${brandHtml('#1d4ed8')}<p class=kana>ぶりぶりー</p><p class=sub>ログインしてください</p>
+function loginView(m=''){if(GATE()&&!(WEBLOGIN||webDev()))return gateScreen();const web=GATE();if(web&&!m){m=GATEMSG;GATEMSG=''}show(`<div class=auth><div class=box>${brandHtml('#1d4ed8')}<p class=kana>ぶりぶりー</p><p class=sub>${web?'Web版でログイン(管理者が許可した人だけ)':'ログインしてください'}</p>
 <label>ログインID(学籍番号)</label><input id=li autocomplete=username>
 <label>パスワード</label><input id=lp type=password autocomplete=current-password onkeydown="if(event.key=='Enter')doLogin()">
 <p id=er class=err>${e(m)}</p><button class="b big" onclick=doLogin()>ログイン</button>
-<p style="text-align:center;margin:10px 0"><a href=# onclick="resetView();return false" style="color:#1d4ed8;font-size:14px">パスワードを忘れた方はこちら</a></p>
-<div class=or>はじめての方</div><button class="b g big" onclick=regView()>新規登録</button></div></div>`)}
+${web?`<p style="text-align:center;margin:12px 0"><a href=# onclick="WEBLOGIN=false;try{localStorage.removeItem('bribly_webdev')}catch(x){}loginView();return false" style="color:#1d4ed8;font-size:14px">ホーム画面に追加する方法を見る</a></p>`:`<p style="text-align:center;margin:10px 0"><a href=# onclick="resetView();return false" style="color:#1d4ed8;font-size:14px">パスワードを忘れた方はこちら</a></p>
+<div class=or>はじめての方</div><button class="b g big" onclick=regView()>新規登録</button>`}</div></div>`)}
 async function doLogin(){
   const sid=$v('#li').trim();if(!/^[A-Za-z0-9]+$/.test(sid))return err('IDまたはパスワードが違います');
   try{
@@ -277,11 +277,13 @@ async function doReg(){
 }
 auth.onAuthStateChanged(u=>{if(busy)return;u?boot(u):loginView()});
 async function boot(u){
-  if(GATE()&&!FIRST){await auth.signOut();return}
   let pid=u.uid;HM=false;
   try{const m=await db.doc('authmap/'+u.uid).get();if(m.exists){pid=m.data().pid;HM=true}}catch(x){}
   let s=null;try{s=await db.doc('users/'+pid).get()}catch(x){}
   if(!s||!s.exists||s.data().banned){await auth.signOut();return loginView('このアカウントは利用できません')}
+  WEBOK=!!s.data().webOk;
+  if(GATE()&&!FIRST){GATEMSG='このアカウントは、Web版では使えません。ホーム画面に追加したアプリから使ってください。';await auth.signOut();return}
+  if(isIOS()&&!isStandalone()&&WEBOK){try{localStorage.setItem('bribly_webdev','1')}catch(x){}}
   U=u;PID=pid;P=s.data();tab='shelf';path=[];cur=null;SQ.q='';SQ.g='';SQ.s='';SEEN=undefined;render();
 }
 // 下のタブを押したとき: ほかのタブから来たなら、そのタブのトップを表示。同じタブをもう一度押したら、トップに戻す
@@ -464,6 +466,7 @@ async function syncNow(){
   const b=$('#syncb');if(!b||b.classList.contains('spin'))return;b.classList.add('spin');
   try{
     const s=await db.doc('users/'+PID).get();if(!s.exists||s.data().banned){await auth.signOut();return}
+    WEBOK=!!s.data().webOk;if(GATE()){GATEMSG='このアカウントは、Web版では使えません。ホーム画面に追加したアプリから使ってください。';await auth.signOut();return}
     P=s.data();await Promise.all([loadItems(),loadMeta()]);checkNews();
     if(tab=='shelf'){cur?openFile(cur):drawShelf()}else if(tab=='news')news();else me();
     toast('同期しました');
@@ -750,7 +753,9 @@ function diagHtml(){
 window.addEventListener('resize',fitFull);
 window.addEventListener('orientationchange',()=>setTimeout(fitFull,300));
 let GATEMSG='';
-const GATE=()=>isIOS()&&!isStandalone();
+let WEBOK=false,WEBLOGIN=false; // WEBOK: 管理者が「Web版を許可」した人 / WEBLOGIN: 「Safariが使えない方」から、ログイン画面を開いた
+const webDev=()=>{try{return localStorage.getItem('bribly_webdev')=='1'}catch(x){return false}}; // この端末で、Web版を許可された人がログインしたことがある
+const GATE=()=>isIOS()&&!isStandalone()&&!WEBOK;
 // いま開いているのが、Safari以外のアプリ・ブラウザなら、その名前(Safariなら空)
 function uaApp(){const u=navigator.userAgent;
   if(/Line\//i.test(u))return 'LINE';if(/Instagram/i.test(u))return 'Instagram';if(/FBAN|FBAV/i.test(u))return 'Facebook';if(/Twitter/i.test(u))return 'X(Twitter)';
@@ -764,7 +769,7 @@ function copyUrl(){
 }
 function gateScreen(){
   const app=uaApp(),url=location.origin+location.pathname,safari=!app;
-  GATEMSG='';
+  const msg=GATEMSG;GATEMSG='';
   const stp=`<div class=stp><div class="sp ${safari?'done':'on'}"><b>${safari?IC(I.check,14,3):'1'}</b><span>Safariで開く</span></div><span class=sa>${IC('M9 6l6 6-6 6',18)}</span><div class="sp ${safari?'on':''}"><b>2</b><span>ホーム画面へ追加</span></div></div>`;
   const card=safari
     ?`<div class=wcard>${logoSvg(56)}<div><b>Briblyアプリを、ホーム画面に追加しましょう!</b><br>新規登録やログインは、追加したアプリからできます。</div></div>`
@@ -776,8 +781,9 @@ function gateScreen(){
     :`<div class=step><span class=ico>${IC(I.copy,28)}</span><div><span class=n>1</span>下のURLをコピーする</div></div>
       <input id=gurl readonly value="${e(url)}" onclick="this.select()"><button id=cpb class="b big" onclick=copyUrl()>URLをコピー</button>
       <div class=step><span class=ico>${IC(I.compass,28)}</span><div><span class=n>2</span><b>Safari</b>を開いて、アドレス欄に貼りつけて、ひらきます</div></div>`;
-  show(`<div class=auth><div class=box>${brandHtml('#1d4ed8','#fff',1)}${stp}<h2 style="text-align:center;margin:4px 0 8px">Briblyへようこそ</h2>${card}${steps}
-   <div class=note>ホーム画面のアプリは、ブラウザとは保存場所が別です。アプリを開いたら、そこで<b>新規登録かログイン</b>をしてください。</div></div></div>`);
+  show(`<div class=auth><div class=box>${brandHtml('#1d4ed8','#fff',1)}${msg?`<p class=okmsg style="background:#fef3c7;color:#78350f">${e(msg)}</p>`:''}${stp}<h2 style="text-align:center;margin:4px 0 8px">Briblyへようこそ</h2>${card}${steps}
+   <div class=note>ホーム画面のアプリは、ブラウザとは保存場所が別です。アプリを開いたら、そこで<b>新規登録かログイン</b>をしてください。</div>
+   <p class=s style="text-align:center;margin:14px 0 0"><a href=# onclick="WEBLOGIN=true;loginView();return false" style="color:#1d4ed8">Safariが使えない方は、こちら</a><br>管理者が許可した人だけ、Web版を使えます</p></div></div>`);
 }
 
 /* ---------- 通知(スマホのポップアップ)の設定と登録 ----------

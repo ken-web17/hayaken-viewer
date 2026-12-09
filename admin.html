@@ -47,8 +47,8 @@ html,body{overscroll-behavior:none}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="common.js?v=3.6.0"></script>
-<script src="legal.js?v=3.6.0"></script>
+<script src="common.js?v=3.7.0"></script>
+<script src="legal.js?v=3.7.0"></script>
 <script>
 function fixReload(){Promise.resolve(typeof auth!='undefined'&&auth.signOut()).finally(()=>location.reload())}
 window.onerror=m=>{document.body.insertAdjacentHTML('afterbegin','<div style="color:#b91c1c;padding:14px;white-space:pre-wrap;font:14px sans-serif">エラー: '+String(m)+'\n\nCtrl+Shift+R で再読み込みしても直らないときは、このメッセージを開発者に伝えてください。\n<button onclick="fixReload()" style="margin-top:8px;padding:8px 14px">ログアウトして再読み込み</button></div>')};
@@ -521,7 +521,7 @@ async function editLegal(){
   await db.doc('settings/legal').set({terms:o.t,priv:o.p,updatedAt:Date.now()});TERMS=o.t;PRIV=o.p;alert('保存しました。新規登録の画面にすぐ反映されます。');
 }
 function ul(){const q=$v('#q').toLowerCase();
-  $('#ul').innerHTML=users.filter(u=>(u.last+u.first+u.sid).toLowerCase().includes(q)).map(u=>`<div class=card onclick="ud('${u.id}')" style=cursor:pointer><b>${e(u.last+' '+u.first)}</b>${u.banned?' <span class=tag style=background:#b91c1c>停止中</span>':''}<div class=s>ID: ${e(u.sid)} / シリアル: ${e(u.serial)}</div></div>`).join('')||'<p class=s>該当なし</p>'}
+  $('#ul').innerHTML=users.filter(u=>(u.last+u.first+u.sid).toLowerCase().includes(q)).map(u=>`<div class=card onclick="ud('${u.id}')" style=cursor:pointer><b>${e(u.last+' '+u.first)}</b>${u.banned?' <span class=tag style=background:#b91c1c>停止中</span>':''}${u.webOk?' <span class=tag style=background:#2563eb>Web可</span>':''}<div class=s>ID: ${e(u.sid)} / シリアル: ${e(u.serial)}</div></div>`).join('')||'<p class=s>該当なし</p>'}
 async function gen(){
   let c;do{c=String(Math.floor(Math.random()*1e8)).padStart(8,'0')}while((await db.doc('serials/'+c).get()).exists);
   await db.doc('serials/'+c).set({usedBy:null,createdAt:Date.now()});alert('発行しました: '+c);set();
@@ -530,11 +530,14 @@ async function ud(id){
   const u=users.find(x=>x.id==id),its=await col('items');
   const lg=(await col('logs')).filter(x=>x.uid==id).sort((a,b)=>b.at-a.at),ib=(await col('inbox')).filter(x=>x.uid==id&&x.type!='signup'&&x.type!='reset_done').sort((a,b)=>b.at-a.at);
   $('#m').innerHTML=`<button class="b g" onclick=set()>戻る</button><div class=card><h3>${e(u.last+' '+u.first)}${u.banned?' (停止中)':''}</h3><p>ログインID: ${e(u.sid)}<br>シリアルコード: ${e(u.serial)}<br>登録日: ${fmt(u.createdAt)}${u.agreedAt?`<br>規約への同意: ${fmt(u.agreedAt)}`:''}</p>
+  <div class=row style="margin:8px 0;justify-content:space-between"><span>iPhone・iPadのブラウザ(Web版): <b>${u.webOk?'許可中':'許可しない'}</b></span><button class="b ${u.webOk?'r':''}" onclick="setWeb('${id}',${!u.webOk})">${u.webOk?'許可をやめる':'許可する'}</button></div>
+  <p class=s>オンにすると、この人は、Safariが使えなくても、iPhone・iPadのブラウザで使えます。ふつうは、オフです(ホーム画面に追加したアプリから使います)。</p>
   <div class=row><button class=b onclick="edU('${id}')">名前を変更</button><button class="b ${u.banned?'':'r'}" onclick="ban('${id}',${!u.banned})">${u.banned?'停止を解除':'BAN(停止)'}</button><button class="b r" onclick="rmU('${id}')">アカウント削除</button></div></div>
   <h3>見たファイル</h3>${lg.map(x=>`<div class=s>${fmt(x.at)} / ${e(its.find(i=>i.id==x.itemId)?.name||'(削除済)')}</div>`).join('')||'<p class=s>なし</p>'}
   <h3>送信したメッセージ</h3>${ib.map(x=>`<div class=card><span class=s>${fmt(x.at)} / ${e(x.category||TN[x.type])}</span>${x.subject?`<div><b>${e(x.subject)}</b></div>`:''}<div style=white-space:pre-wrap>${e(x.body||x.note||'')}</div></div>`).join('')||'<p class=s>なし</p>'}`;
 }
 async function edU(id){const u=users.find(x=>x.id==id),o=await ask('名前を変更',[{l:'姓',n:'l',v:u.last},{l:'名',n:'f',v:u.first}]);if(!o)return;await db.doc('users/'+id).update({last:o.l,first:o.f});set()}
+async function setWeb(id,v){await db.doc('users/'+id).update({webOk:v});users=await col('users');ud(id)}
 async function ban(id,v){await db.doc('users/'+id).update({banned:v});set()}
 // アカウント削除: 学籍番号も空くので、同じ学籍番号で新しく登録し直せます(新しいシリアルコードが必要)
 async function rmU(id){
