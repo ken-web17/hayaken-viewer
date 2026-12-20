@@ -12,6 +12,7 @@ button{padding:12px 18px;border:0;border-radius:10px;background:#1d4ed8;color:#f
 <header><b>Bribly ID サンプル</b><span id="who"></span></header>
 <main>
   <div class="card"><h3 id="hello">読み込み中…</h3>
+    <p id="vf" style="margin:0 0 8px;font-size:14px"></p>
     <p>ボタンを押した回数が、<b>自分のデータとして保存</b>されます。ページを開き直しても、別の端末でも、続きから数えられます。</p>
     <p style="font-size:40px;margin:8px 0" id="n">0</p><button id="plus">+1</button></div>
   <div class="card"><h3>みんなの記録(ランキング)</h3><ol id="board"></ol></div>
@@ -24,8 +25,10 @@ button{padding:12px 18px;border:0;border-radius:10px;background:#1d4ed8;color:#f
 Bribly.start({
   appId: 'sample',
   name: 'サンプルアプリ',
+  // requireVerified: true,                      // ← 本人確認がまだの人を、入れなくする場合は、この行の // を消す
   onLogin: async user => {                       // ③ ログインできたとき
     document.getElementById('hello').textContent = user.name + ' さん、こんにちは';
+    document.getElementById('vf').textContent = user.verified ? '本人確認: 済み' : '本人確認: まだ';   // user.verified で、本人確認の有無が分かる
     Bribly.badge('#who');                        //    右上に「名前 ログアウト」を表示
     const d = await Bribly.load('counter');      //    自分のデータを読む
     show((d && d.n) || 0);

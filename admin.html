@@ -47,8 +47,8 @@ html,body{overscroll-behavior:none}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="common.js?v=3.7.0"></script>
-<script src="legal.js?v=3.7.0"></script>
+<script src="common.js?v=3.10.2"></script>
+<script src="legal.js?v=3.10.2"></script>
 <script>
 function fixReload(){Promise.resolve(typeof auth!='undefined'&&auth.signOut()).finally(()=>location.reload())}
 window.onerror=m=>{document.body.insertAdjacentHTML('afterbegin','<div style="color:#b91c1c;padding:14px;white-space:pre-wrap;font:14px sans-serif">エラー: '+String(m)+'\n\nCtrl+Shift+R で再読み込みしても直らないときは、このメッセージを開発者に伝えてください。\n<button onclick="fixReload()" style="margin-top:8px;padding:8px 14px">ログアウトして再読み込み</button></div>')};
@@ -90,14 +90,17 @@ function acc(f){
   const sel=(name,cur,extra,on,cls)=>`<select name=${name} class="${cls}" onchange="${on}" style="margin:0;width:auto;padding:8px">${extra||''}${L.map(o=>`<option value=${o[0]} ${cur==o[0]?'selected':''}>${o[1]}</option>`).join('')}</select>`;
   return `<label>公開範囲</label><div class=row style="margin-bottom:8px"><span class=s>全員まとめて:</span>${sel('bulk',bk,`<option value="" ${bk?'':'selected'}>個別に設定</option>`,"document.querySelectorAll('.lvs').forEach(s=>{if(this.value)s.value=this.value})",'')}</div>
   <div class=who>${users.map(u=>`<div class=row style="justify-content:space-between;margin:4px 0"><span style="font-size:14px">${e(u.last+' '+u.first)} (${e(u.sid)})</span>${sel('lv_'+u.id,lvOf(u.id),'',"this.form.elements.bulk.value=''",'lvs')}</div>`).join('')||'<span class=s>登録ユーザーがいません</span>'}</div>
+  <label style="display:flex;gap:8px;align-items:center;margin:10px 0 4px"><input type=checkbox name=vo value=1 ${v.vo===false?'':'checked'} style="width:auto;margin:0">本人確認済の人だけに見せる</label>
+  <p class=s>オフにすると、本人確認がまだの人にも、「見れる」の設定のとおりに見せます。</p>
   <p class=s>「全員まとめて」を選ぶと、今後登録する人にも同じ設定が使われます。${f.nopv?'':'プレビューの人には、ファイルがモザイクと鍵マークで表示され、閲覧リクエストを送れます。'}</p>`}
 function accRes(fd,d){
   if(!d.querySelector('[name=bulk]'))return {};
   let bk=fd.get('bulk');const ids=users.map(u=>u.id),lv={};ids.forEach(i=>lv[i]=fd.get('lv_'+i));
   if(!bk&&ids.length&&ids.every(i=>lv[i]==lv[ids[0]]))bk=lv[ids[0]];
-  return bk?{to:bk=='v'?['all']:[],pv:bk=='p'?['all']:[]}:{to:ids.filter(i=>lv[i]=='v'),pv:ids.filter(i=>lv[i]=='p')};
+  const vo=fd.get('vo')=='1';
+  return bk?{to:bk=='v'?['all']:[],pv:bk=='p'?['all']:[],vo}:{to:ids.filter(i=>lv[i]=='v'),pv:ids.filter(i=>lv[i]=='p'),vo};
 }
-const lvTxt=x=>{const f=a=>a.includes('all')?'全員':a.length+'人',t=x.to||['all'],p=x.pv||[];return '見れる: '+f(t)+(x.type!='folder'&&p.length?' / プレビュー: '+f(p):'')};
+const lvTxt=x=>{const f=a=>a.includes('all')?'全員':a.length+'人',t=x.to||['all'],p=x.pv||[];return '見れる: '+f(t)+(x.type!='folder'&&p.length?' / プレビュー: '+f(p):'')+(x.vo!==false?' / 本人確認済のみ':'')};
 /* PDFの1ページ目を粗いモザイクにした画像を作る(プレビュー用。文字は読めません) */
 /* 大きいPDFは、約0.9MBずつに分けて保存する(Firestoreは1件1MBまでのため) */
 const CH=900000;
@@ -196,7 +199,7 @@ async function mkPdfs(){
     try{
       const ref=db.collection('items').doc(),b=db.batch(),b64=await rd(f);
       await putBlob(ref.id,b64);
-      b.set(ref,{parent:cur,type:'pdf',name:nm,expiry:o['ex_'+i]||o.ex,body:o['bd_'+i]||o.bd,genre:gv(o,'f'+i+'_')||gv(o,''),to:o.to,pv:o.pv||[],version:1,history:[{v:1,at:Date.now()}],createdAt:Date.now()+i});
+      b.set(ref,{parent:cur,type:'pdf',name:nm,expiry:o['ex_'+i]||o.ex,body:o['bd_'+i]||o.bd,genre:gv(o,'f'+i+'_')||gv(o,''),to:o.to,pv:o.pv||[],vo:o.vo,version:1,history:[{v:1,at:Date.now()}],createdAt:Date.now()+i});
       await b.commit();items.push({id:ref.id,parent:cur,type:'pdf',name:nm});ok++;okNames.push(nm);
       try{await mkPreview(ref.id,b64)}catch(x){}
     }catch(x){skip.push(nm+'(失敗)')}
@@ -238,7 +241,7 @@ async function mk(type){
   const ref=db.collection('items').doc(),b=db.batch();
   let b64='';
   if(type=='pdf'){if(!o.file.size)return alert('PDFを選んでください');if(o.file.size>7*1024*1024)return alert('7MBを超えています');b64=await rd(o.file);b.set(db.doc('blobs/'+ref.id),{d:b64})}
-  const d={parent:cur,type,name:o.nm,expiry:o.ex,body:o.bd,genre:gv(o,''),to:o.to,pv:o.pv||[],version:1,history:[{v:1,at:Date.now()}],createdAt:Date.now()};
+  const d={parent:cur,type,name:o.nm,expiry:o.ex,body:o.bd,genre:gv(o,''),to:o.to,pv:o.pv||[],vo:o.vo,version:1,history:[{v:1,at:Date.now()}],createdAt:Date.now()};
   if(type=='folder'){d.color=o.color;d.mark=[...(o.mark||'')][0]||''}
   b.set(ref,d);await b.commit();
   if(type=='pdf')try{await mkPreview(ref.id,b64);await db.doc('items/'+ref.id).update({pvImg:true})}catch(x){}
@@ -251,16 +254,16 @@ async function upd(id,ver){
   fs.push({l:'名前',n:'nm',v:it.name,a:'required'});
   if(it.type=='folder')fs.push({t:'color',v:it.color},{l:'アイコンの文字(1文字・任意)',n:'mark',v:it.mark||'',a:'maxlength=2'});
   fs.push({t:'genre',v:it.genre||''});
-  fs.push({l:'有効期限',n:'ex',t:'date',v:it.expiry},{l:'本文',n:'bd',t:'area',v:it.body},{t:'acc',v:{to:it.to||['all'],pv:it.pv||[]},nopv:it.type=='folder'});
+  fs.push({l:'有効期限',n:'ex',t:'date',v:it.expiry},{l:'本文',n:'bd',t:'area',v:it.body},{t:'acc',v:{to:it.to||['all'],pv:it.pv||[],vo:it.vo},nopv:it.type=='folder'});
   if(it.type=='folder')fs.push({t:'chk',n:'apply',l:'この公開範囲を、フォルダの中身すべてにも適用する'});
   if(ver)fs.push({l:'更新メモ(履歴に残ります)',n:'note',v:''});
   const o=await ask(ver?`新バージョン(v${it.version+1})`:'編集',fs);if(!o)return;
-  let nb='';const b=db.batch(),u={name:o.nm,expiry:o.ex,body:o.bd,genre:gv(o,''),to:o.to,pv:o.pv||[]};
+  let nb='';const b=db.batch(),u={name:o.nm,expiry:o.ex,body:o.bd,genre:gv(o,''),to:o.to,pv:o.pv||[],vo:o.vo};
   if(it.type=='folder'){u.color=o.color;u.mark=[...(o.mark||'')][0]||''}
   if(ver){u.version=it.version+1;u.history=[...it.history,{v:u.version,at:Date.now(),note:o.note}];
     if(it.type=='pdf'){if(o.file.size>7*1024*1024)return alert('7MBを超えています');nb=await rd(o.file);await putBlob(id,nb)}}
   b.update(db.doc('items/'+id),u);
-  if(o.apply)subtree(id).forEach(c=>b.update(db.doc('items/'+c),{to:o.to,pv:[]}));
+  if(o.apply)subtree(id).forEach(c=>b.update(db.doc('items/'+c),{to:o.to,pv:[],vo:o.vo}));
   await b.commit();
   if(nb)try{await mkPreview(id,nb);await db.doc('items/'+id).update({pvImg:true})}catch(x){}
   shelf();
@@ -309,9 +312,9 @@ async function lg(id){
 
 /* ---------- お知らせ ---------- */
 function subBar(){return `<div class=row style=margin-bottom:10px>${[['send','送付'],['hist','送付済み'],['inbox','受信']].map(s=>`<button class="b ${sub==s[0]?'on2':'g'}" onclick="sub='${s[0]}';news()">${s[1]}</button>`).join('')}</div>`}
-const need=x=>!x.handled&&((x.type=='contact'&&x.wantReply)||x.type=='reset'||(x.type=='access'&&x.status=='pending'));
-const FL=[['all','すべて'],['access','閲覧リクエスト'],['contact','連絡・相談'],['reset','パスワード再設定'],['signup','新規登録'],['withdraw','退会']];
-const TN={access:'閲覧リクエスト',signup:'新規登録',contact:'連絡・相談',withdraw:'退会',reset:'パスワード再設定の申請',reset_done:'パスワード再設定の完了'};
+const need=x=>!x.handled&&((x.type=='contact'&&x.wantReply)||x.type=='reset'||(x.type=='access'&&x.status=='pending')||(x.type=='verify'&&x.status=='pending'));
+const FL=[['all','すべて'],['access','閲覧リクエスト'],['contact','連絡・相談'],['reset','パスワード再設定'],['verify','本人確認'],['signup','新規登録'],['withdraw','退会']];
+const TN={access:'閲覧リクエスト',signup:'新規登録',contact:'連絡・相談',withdraw:'退会',reset:'パスワード再設定の申請',verify:'本人確認の申請',reset_done:'パスワード再設定の完了'};
 async function news(pre){
   pre=pre||NEXTPRE||undefined;NEXTPRE=null;
   users=await col('users');
@@ -324,22 +327,129 @@ async function news(pre){
     return;
   }
   const rq=(await col('requests')).map(r=>({...r,type:'access',uid:r.pid}));
-  const all=[...(await col('inbox')),...rq].sort((a,b)=>b.at-a.at);RS=await col('resets');
+  // 本人確認の申請(学生証の提出・シリアルの申請)。済んだ人・退会した人の古い申請は、画像ごと自動で消す
+  let vr=await col('vreqs');
+  {const old=!users.length?[]:vr.filter(r=>{const u=users.find(z=>z.id==r.pid);return !u||!['id','serial','name'].includes(r.kind)||(r.kind!='name'&&u.verified!==false)}); // ユーザー一覧が読めていないときは、何も消さない
+   if(old.length){try{const b=db.batch();old.forEach(r=>b.delete(db.doc('vreqs/'+r.id)));await b.commit()}catch(x){}}
+   vr=vr.filter(r=>!old.includes(r)).map(r=>({...r,type:'verify',uid:r.pid}))}
+  VK=vr;
+  const all=[...(await col('inbox')),...rq,...vr].sort((a,b)=>b.at-a.at);RS=await col('resets');
   badge();
   const l=all.filter(x=>flt=='all'||x.type==flt||(flt=='reset'&&x.type=='reset_done'));window._i=l;
-  const pend=all.filter(x=>x.type=='reset'&&need(x)).length,pendA=rq.filter(x=>x.status=='pending').length,pendC=all.filter(x=>x.type=='contact'&&need(x)).length;
-  $('#m').innerHTML=subBar()+`<div class=row style=margin-bottom:6px>${FL.map(f=>`<button class="b ${flt==f[0]?'on2':'g'}" onclick="flt='${f[0]}';news()">${f[1]}${({reset:pend,access:pendA,contact:pendC}[f[0]])?` (${{reset:pend,access:pendA,contact:pendC}[f[0]]})`:''}</button>`).join('')}</div>`+
+  const pend=all.filter(x=>x.type=='reset'&&need(x)).length,pendA=rq.filter(x=>x.status=='pending').length,pendC=all.filter(x=>x.type=='contact'&&need(x)).length,pendV=vr.filter(x=>x.status=='pending').length;
+  $('#m').innerHTML=subBar()+`<div class=row style=margin-bottom:6px>${FL.map(f=>`<button class="b ${flt==f[0]?'on2':'g'}" onclick="flt='${f[0]}';news()">${f[1]}${({reset:pend,access:pendA,contact:pendC,verify:pendV}[f[0]])?` (${{reset:pend,access:pendA,contact:pendC,verify:pendV}[f[0]]})`:''}</button>`).join('')}</div>`+(flt=='verify'?vkBar():'')+
   (l.map((x,i)=>{
     const u=users.find(z=>z.id==x.uid||(x.sid&&(z.sid||'').toLowerCase()==x.sid.toLowerCase()));
     const nm=x.name||(u?u.last+' '+u.first:'(未登録の学籍番号)');
     const codes=x.type=='reset'?RS.filter(r=>r.sid==x.sid.toLowerCase()):[];
-    return `<div class="card ${need(x)?'hl':''}"><span class=tag>${TN[x.type]}</span><b>${e(nm)}</b> (${e(x.sid||'')}) <span class=s>${fmt(x.at)}</span>
-   ${x.type=='signup'?`<div class=s>シリアルコード: ${e(x.serial)}</div>`
+    return `<div class="card ${need(x)?'hl':''}">${x.type=='verify'&&x.status=='pending'?`<input type=checkbox class=vkc data-i="${i}" style="float:right;width:24px;height:24px">`:''}<span class=tag>${TN[x.type]}</span><b>${e(nm)}</b> (${e(x.sid||'')}) <span class=s>${fmt(x.at)}</span>
+   ${x.type=='signup'?`<div class=s>シリアルコード: ${e(x.serial||'なし')}${x.verified===false?' (本人確認はまだ)':''}</div>`
     :x.type=='reset'?`${codes.map(r=>`<div style="margin-top:6px">発行済みコード: <b style="font-size:18px;letter-spacing:2px">${e(r.code)}</b> <span class=s>(${fmt(r.exp)}まで)</span></div>`).join('')}`
     :x.type=='access'?`<div class=s>ファイル: <b>${e(x.itemName)}</b> / ${x.status=='pending'?'<b style=color:#b91c1c>承認待ち</b>':x.status=='approved'?'承認済み':'見送り'}</div>`
+    :x.type=='verify'?vkBody(x,u)
     :x.type=='reset_done'?`<div class=s>新しいパスワードが設定されました</div>`
     :`<div class=s>${e(x.category||'')}${x.wantReply?' 【返信希望】':''}</div>${x.subject?`<div><b>${e(x.subject)}</b></div>`:''}<div style="white-space:pre-wrap">${e(x.body)}</div>`}
-   <div class=row style=margin-top:8px>${x.type=='contact'?`<button class=b onclick="reply(${i})">返信</button>`:''}${need(x)&&x.type!='access'?`<button class="b g" onclick="done('${x.id}')">対応済みにする</button>`:''}${x.type=='access'&&x.status=='pending'?`<button class=b onclick="apv(${i},true)">承認</button><button class="b r" onclick="apv(${i},false)">見送り</button>`:''}${x.type=='reset'?`<button class=b onclick="issue(${i})">${codes.length?'コードを再発行':'コードを発行'}</button>`:''}<button class="b g" onclick="delI('${x.id}','${x.type=='access'?'requests':'inbox'}')">削除</button></div></div>`}).join('')||'<p class=s>受信はありません</p>');
+   <div class=row style=margin-top:8px>${x.type=='contact'?`<button class=b onclick="reply(${i})">返信</button>`:''}${need(x)&&x.type!='access'&&x.type!='verify'?`<button class="b g" onclick="done('${x.id}')">対応済みにする</button>`:''}${x.type=='verify'?vkBtns(x,i):''}${x.type=='access'&&x.status=='pending'?`<button class=b onclick="apv(${i},true)">承認</button><button class="b r" onclick="apv(${i},false)">見送り</button>`:''}${x.type=='reset'?`<button class=b onclick="issue(${i})">${codes.length?'コードを再発行':'コードを発行'}</button>`:''}<button class="b g" onclick="delI('${x.id}','${x.type=='access'?'requests':x.type=='verify'?'vreqs':'inbox'}')">削除</button></div></div>`}).join('')||'<p class=s>受信はありません</p>');
+}
+/* ---------- 本人確認(お知らせの「本人確認」)。パスワード再設定と同じ画面で、まとめて処理できる ---------- */
+let VK=[];
+const vkImg=r=>r.img?`<img src="${e(r.img)}" style="width:100%;max-width:420px;display:block;margin:8px 0;border:1px solid #cbd5e1;border-radius:8px;background:#fff">`:'';
+function vkBody(x,u){
+  u=u||{};
+  if(x.kind=='id')return `<div class=s>学生証の画像を提出しました</div>
+    ${x.ocr?`<div class=s>文字認識の結果: 学籍番号 ${e(x.ocr.sid||'-')} / 氏名 ${e(x.ocr.name||'-')} / 発行日 ${e(x.ocr.issued||'-')}</div>`:'<div class=s>文字認識は、していません</div>'}
+    <div class=s>登録: ${e((u.last||'')+' '+(u.first||''))} / ${e(u.sid||'')}</div>${vkImg(x)}`;
+  if(x.kind=='name'){const ns=x.newSid||u.sid||'';return `<div class=s>名前・学籍番号の変更を申請しました</div>
+    <div style="margin-top:4px">${e((u.last||'')+' '+(u.first||''))} / ${e(u.sid||'')}<br>→ <b>${e(x.newLast+' '+x.newFirst)} / ${e(ns)}</b></div>
+    <div class=s>学生証の画像が、変更後の内容と合っているか、確認してください。</div>${vkImg(x)}`}
+  return x.status=='issued'
+    ?`<div class=s>シリアルコードを申請しました(発行ずみ)</div><div style="margin-top:6px">発行したコード: <b style="font-size:18px;letter-spacing:2px">${e(x.code)}</b></div><div class=s>アプリ以外の方法で、本人に伝えてください。本人が入力すると、この申請は自動で消えます。</div>`
+    :`<div class=s>本人確認シリアルコードを申請しました</div>`;
+}
+function vkBtns(x,i){
+  if(x.kind=='id'||x.kind=='name')return `<button class=b onclick="vkOk([${i}])">承認</button><button class="b r" onclick="vkNo([${i}])">却下</button>`;
+  return (x.status=='issued'?'':`<button class=b onclick="vkIssue([${i}])">コードを発行</button>`)+`<button class="b r" onclick="vkNo([${i}])">取り消す</button>`;
+}
+const vkBar=()=>`<div class=card><label style="display:flex;gap:8px;align-items:center;margin:0"><input type=checkbox style="width:22px;height:22px;margin:0" onchange="document.querySelectorAll('.vkc').forEach(c=>c.checked=this.checked)">未対応を、すべて選ぶ</label>
+  <div class=row style=margin-top:8px><button class=b onclick="vkBulk('ok')">選んだ学生証を、まとめて承認</button><button class=b onclick="vkBulk('code')">選んだ申請に、まとめてコード発行</button><button class="b r" onclick="vkBulk('no')">選んだものを、まとめて却下</button></div>
+  <p class=s style=margin-bottom:0>学生証は、画像を見て確認してから、承認してください。承認・却下すると、画像は削除されます。</p></div>`;
+const vkSel=()=>[...document.querySelectorAll('.vkc:checked')].map(c=>+c.dataset.i);
+function vkBulk(m){const ix=vkSel();if(!ix.length)return alert('先に、チェックを入れてください');return ({ok:vkOk,code:vkIssue,no:vkNo})[m](ix)}
+// 承認: 本人確認済にして、画像を削除し、本人にお知らせを出す。名前・学籍番号の変更なら、その内容も反映する
+async function vkOk(ix){
+  const l=ix.map(i=>_i[i]).filter(r=>r&&r.type=='verify'&&(r.kind=='id'||r.kind=='name'));
+  if(!l.length)return alert('承認できるのは、学生証の提出と、名前・学籍番号の変更です');
+  if(l.some(r=>!users.find(u=>u.id==r.pid)))return alert('ユーザーが見つからないものがあります');
+  // 学籍番号が変わるものは、先に、新しい番号が空いているか確かめる(ログイン用の情報も読んでおく)
+  const plan=[],used=new Set();
+  for(const r of l){
+    const u=users.find(z=>z.id==r.pid),p={r,u,up:{verified:true,verifiedVia:'id-admin',verifiedAt:Date.now()},sd:null};
+    if(r.kind=='name'){
+      p.up.last=r.newLast;p.up.first=r.newFirst;
+      const ns=String(r.newSid||u.sid||'').trim(),ok=u.sidKey||(u.sid||'').toLowerCase(),nk=ns.toLowerCase();
+      if(ns&&nk!=ok){
+        if(!/^\d{7}$/.test(ns))return alert((r.name||'')+' の新しい学籍番号 '+ns+' は、7桁の数字ではありません。この申請は、却下してください');
+        if(used.has(nk)||(await db.doc('sids/'+nk).get()).exists)return alert('学籍番号 '+ns+' は、すでに使われています('+(r.name||'')+')。この申請は、却下してください');
+        used.add(nk);
+        const so=await db.doc('sids/'+ok).get();
+        p.up.sid=ns;p.up.sidKey=nk;
+        p.sd={ok,nk,data:{pid:u.id,email:so.exists&&so.data().email?so.data().email:(u.sid||'').toLowerCase()+'@hayaken.app',createdAt:Date.now()}};
+      }
+    }
+    plan.push(p);
+  }
+  const nm=plan.filter(p=>p.r.kind=='name').length,ns2=plan.filter(p=>p.sd).length;
+  if(!confirm(l.length+'件を承認します。'+(nm?'\n名前・学籍番号の変更: '+nm+'件'+(ns2?'(うち、学籍番号が変わるもの: '+ns2+'件。ログインIDも変わります)':''):'')+'\n本人確認済になり、画像は削除されます。よろしいですか?'))return;
+  for(let k=0;k<plan.length;k+=50){
+    const b=db.batch();
+    plan.slice(k,k+50).forEach(({r,u,up,sd})=>{
+      b.update(db.doc('users/'+r.pid),up);
+      if(sd){b.delete(db.doc('sids/'+sd.ok));b.set(db.doc('sids/'+sd.nk),sd.data)}
+      b.delete(db.doc('vreqs/'+r.id));
+      b.set(db.collection('notices').doc(),{subject:r.kind=='name'?'名前・学籍番号の変更が完了しました':'本人確認が完了しました',genre:'メッセージ',body:r.kind=='name'?'名前・学籍番号の変更が完了しました。'+(sd?'\n次のログインから、新しい学籍番号 '+up.sid+' を使ってください。':'')+'\nアプリを開き直すと、反映されます。':'本人確認が完了しました。アプリを開き直すと、反映されます。',to:[r.pid],createdAt:Date.now()});
+    });
+    await b.commit();
+  }
+  users=await col('users');news();
+}
+// 却下・取り消し: 申請(画像)を削除して、本人にお知らせを出す
+async function vkNo(ix){
+  const l=ix.map(i=>_i[i]).filter(r=>r&&r.type=='verify');
+  if(!l.length)return;
+  const ids=l.filter(r=>r.kind!='serial');
+  let why='';
+  if(ids.length){why=prompt('却下する理由(本人に伝えます。空でもかまいません)','');if(why===null)return}
+  else if(!confirm(l.length+'件の申請を、取り消しますか?'))return;
+  for(let k=0;k<l.length;k+=100){
+    const b=db.batch();
+    l.slice(k,k+100).forEach(r=>{
+      b.delete(db.doc('vreqs/'+r.id));
+      if(r.kind!='serial')b.set(db.collection('notices').doc(),{subject:r.kind=='name'?'名前・学籍番号の変更ができませんでした':'本人確認ができませんでした',genre:'メッセージ',body:'学生証の画像では、確認できませんでした。'+(why?'\n理由: '+why:'')+'\nもう一度、手続きをするか、管理者に連絡してください。',to:[r.pid],createdAt:Date.now()});
+    });
+    await b.commit();
+  }
+  news();
+}
+// コード発行: 申請ごとに、新しいシリアルコードを作る(まとめて発行すると、一覧が出る)
+async function vkIssue(ix){
+  const l=ix.map(i=>_i[i]).filter(r=>r&&r.type=='verify'&&r.kind=='serial'&&r.status=='pending');
+  if(!l.length)return alert('コードを発行できるのは、まだ発行していないシリアルの申請です');
+  const used=new Set(),rows=[];
+  for(const r of l){
+    let c;do{c=String(Math.floor(Math.random()*1e8)).padStart(8,'0')}while(used.has(c)||(await db.doc('serials/'+c).get()).exists);
+    used.add(c);rows.push({r,c});
+  }
+  for(let k=0;k<rows.length;k+=100){
+    const b=db.batch();
+    rows.slice(k,k+100).forEach(({r,c})=>{b.set(db.doc('serials/'+c),{usedBy:null,createdAt:Date.now(),forPid:r.pid});b.update(db.doc('vreqs/'+r.id),{status:'issued',code:c,issuedAt:Date.now()})});
+    await b.commit();
+  }
+  const txt=rows.map(({r,c})=>(r.name||'')+' ('+(r.sid||'')+')  '+c).join('\n');
+  const d=document.createElement('dialog');
+  d.innerHTML=`<h3>本人確認シリアルコード</h3><p class=s>次のコードを、それぞれの本人に、アプリ以外の方法で伝えてください。この画面を閉じても、「本人確認」の一覧で、コードを見られます。</p><pre style="white-space:pre-wrap;font-size:15px;background:#f1f5f9;padding:10px;border-radius:8px;max-width:80vw;overflow:auto">${e(txt)}</pre><p><button class=b id=vkcp>コピー</button> <button class="b g" onclick="this.closest('dialog').remove()">閉じる</button></p>`;
+  document.body.append(d);d.showModal();
+  d.querySelector('#vkcp').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(txt).then(()=>alert('コピーしました'))};
+  d.onclose=()=>news();
 }
 async function issue(i){
   const x=_i[i],sk=x.sid.toLowerCase(),u=users.find(z=>(z.sid||'').toLowerCase()==sk);
@@ -357,7 +467,7 @@ function reply(i){const x=_i[i];sub='send';news({replyTo:x.id,to:[x.uid],genre:'
 async function delN(id){if(confirm('削除しますか?')){await db.doc('notices/'+id).delete();news()}}
 async function done(id){await db.doc('inbox/'+id).update({handled:true,handledAt:Date.now()});news()}
 async function badge(){
-  try{const [ib,rq]=await Promise.all([col('inbox'),col('requests')]);const n=ib.filter(need).length+rq.filter(r=>r.status=='pending').length;
+  try{const [ib,rq,vq2]=await Promise.all([col('inbox'),col('requests'),col('vreqs')]);const n=ib.filter(need).length+rq.filter(r=>r.status=='pending').length+vq2.filter(r=>r.status=='pending'&&(r.kind=='name'||(users.find(u=>u.id==r.pid)||{}).verified===false)).length;
     document.querySelectorAll('nav .rd').forEach(x=>x.remove());const b=document.querySelectorAll('nav button')[1];if(b&&n)b.insertAdjacentHTML('beforeend',`<i class=rd>${n}</i>`)}catch(x){}
 }
 async function delI(id,c='inbox'){if(confirm('削除しますか?')){await db.doc(c+'/'+id).delete();news()}}
@@ -508,7 +618,7 @@ async function ghStatus(){
 /* ---------- 設定 ---------- */
 async function set(){
   users=await col('users');const sr=await col('serials');
-  $('#m').innerHTML=`<h2>登録ユーザー</h2><input id=q placeholder="名前・学籍番号で検索" oninput=ul()><div id=ul></div>
+  $('#m').innerHTML=`<h2>登録ユーザー</h2><input id=q placeholder="名前・学籍番号で検索" oninput=ul()><select id=vf onchange=ul() style="margin:6px 0"><option value="">本人確認: すべて</option><option value=y>本人確認済のみ</option><option value=n>未確認のみ</option></select><div id=ul></div>
   <h2>シリアルコード</h2><button class=b onclick=gen()>新しいコードを発行</button><div class=card>${sr.sort((a,b)=>b.createdAt-a.createdAt).map(s=>{const u=users.find(x=>x.id==s.usedBy);return `<div class=s>${s.id} / ${s.usedBy?'使用済み: '+e(u?u.last+' '+u.first:'(退会済)'):'未使用'}</div>`}).join('')||'<span class=s>まだありません</span>'}</div>
   <h2>利用規約・プライバシーポリシー</h2><div class=card><button class="b g" onclick="showLegal('利用規約',TERMS)">利用規約を見る</button><button class="b g" onclick="showLegal('プライバシーポリシー',PRIV)">プライバシーポリシーを見る</button><button class=b onclick=editLegal()>2つを編集する</button></div>
   <h2>スマホへの通知</h2><div class=card id=pushcard><p class=s>読み込み中…</p></div>
@@ -520,8 +630,8 @@ async function editLegal(){
   if(!o.t.trim()||!o.p.trim())return alert('空にはできません');
   await db.doc('settings/legal').set({terms:o.t,priv:o.p,updatedAt:Date.now()});TERMS=o.t;PRIV=o.p;alert('保存しました。新規登録の画面にすぐ反映されます。');
 }
-function ul(){const q=$v('#q').toLowerCase();
-  $('#ul').innerHTML=users.filter(u=>(u.last+u.first+u.sid).toLowerCase().includes(q)).map(u=>`<div class=card onclick="ud('${u.id}')" style=cursor:pointer><b>${e(u.last+' '+u.first)}</b>${u.banned?' <span class=tag style=background:#b91c1c>停止中</span>':''}${u.webOk?' <span class=tag style=background:#2563eb>Web可</span>':''}<div class=s>ID: ${e(u.sid)} / シリアル: ${e(u.serial)}</div></div>`).join('')||'<p class=s>該当なし</p>'}
+function ul(){const q=$v('#q').toLowerCase(),vf=$v('#vf');
+  $('#ul').innerHTML=users.filter(u=>(u.last+u.first+u.sid).toLowerCase().includes(q)&&(!vf||(vf=='y')==(u.verified!==false))).map(u=>`<div class=card onclick="ud('${u.id}')" style=cursor:pointer><b>${e(u.last+' '+u.first)}</b>${u.banned?' <span class=tag style=background:#b91c1c>停止中</span>':''}${u.webOk?' <span class=tag style=background:#2563eb>Web可</span>':''}${u.verified===false?' <span class=tag style=background:#d97706>未確認</span>':''}<div class=s>ID: ${e(u.sid)} / シリアル: ${e(u.serial||'なし')}</div></div>`).join('')||'<p class=s>該当なし</p>'}
 async function gen(){
   let c;do{c=String(Math.floor(Math.random()*1e8)).padStart(8,'0')}while((await db.doc('serials/'+c).get()).exists);
   await db.doc('serials/'+c).set({usedBy:null,createdAt:Date.now()});alert('発行しました: '+c);set();
@@ -529,7 +639,9 @@ async function gen(){
 async function ud(id){
   const u=users.find(x=>x.id==id),its=await col('items');
   const lg=(await col('logs')).filter(x=>x.uid==id).sort((a,b)=>b.at-a.at),ib=(await col('inbox')).filter(x=>x.uid==id&&x.type!='signup'&&x.type!='reset_done').sort((a,b)=>b.at-a.at);
-  $('#m').innerHTML=`<button class="b g" onclick=set()>戻る</button><div class=card><h3>${e(u.last+' '+u.first)}${u.banned?' (停止中)':''}</h3><p>ログインID: ${e(u.sid)}<br>シリアルコード: ${e(u.serial)}<br>登録日: ${fmt(u.createdAt)}${u.agreedAt?`<br>規約への同意: ${fmt(u.agreedAt)}`:''}</p>
+  $('#m').innerHTML=`<button class="b g" onclick=set()>戻る</button><div class=card><h3>${e(u.last+' '+u.first)}${u.banned?' (停止中)':''}</h3><p>ログインID: ${e(u.sid)}<br>シリアルコード: ${e(u.serial||'なし')}<br>本人確認: <b>${u.verified===false?'まだ':'済み'}</b>${u.verifiedVia?' ('+e({serial:'シリアルコード',admin:'管理者'}[u.verifiedVia]||u.verifiedVia)+')':''}<br>登録日: ${fmt(u.createdAt)}${u.agreedAt?`<br>規約への同意: ${fmt(u.agreedAt)}`:''}</p>
+  <div class=row style="margin:8px 0;justify-content:space-between"><span>本人確認: <b>${u.verified===false?'まだ':'済み'}</b></span><button class="b ${u.verified===false?'':'r'}" onclick="setVer('${id}',${u.verified===false})">${u.verified===false?'本人確認済にする':'本人確認を外す'}</button></div>
+  <p class=s>本人確認がまだの人には、「本人確認済の人だけに見せる」設定のファイルが見えません。</p>
   <div class=row style="margin:8px 0;justify-content:space-between"><span>iPhone・iPadのブラウザ(Web版): <b>${u.webOk?'許可中':'許可しない'}</b></span><button class="b ${u.webOk?'r':''}" onclick="setWeb('${id}',${!u.webOk})">${u.webOk?'許可をやめる':'許可する'}</button></div>
   <p class=s>オンにすると、この人は、Safariが使えなくても、iPhone・iPadのブラウザで使えます。ふつうは、オフです(ホーム画面に追加したアプリから使います)。</p>
   <div class=row><button class=b onclick="edU('${id}')">名前を変更</button><button class="b ${u.banned?'':'r'}" onclick="ban('${id}',${!u.banned})">${u.banned?'停止を解除':'BAN(停止)'}</button><button class="b r" onclick="rmU('${id}')">アカウント削除</button></div></div>
@@ -537,6 +649,7 @@ async function ud(id){
   <h3>送信したメッセージ</h3>${ib.map(x=>`<div class=card><span class=s>${fmt(x.at)} / ${e(x.category||TN[x.type])}</span>${x.subject?`<div><b>${e(x.subject)}</b></div>`:''}<div style=white-space:pre-wrap>${e(x.body||x.note||'')}</div></div>`).join('')||'<p class=s>なし</p>'}`;
 }
 async function edU(id){const u=users.find(x=>x.id==id),o=await ask('名前を変更',[{l:'姓',n:'l',v:u.last},{l:'名',n:'f',v:u.first}]);if(!o)return;await db.doc('users/'+id).update({last:o.l,first:o.f});set()}
+async function setVer(id,v){await db.doc('users/'+id).update({verified:v,verifiedVia:v?'admin':null,verifiedAt:v?Date.now():null});users=await col('users');ud(id)}
 async function setWeb(id,v){await db.doc('users/'+id).update({webOk:v});users=await col('users');ud(id)}
 async function ban(id,v){await db.doc('users/'+id).update({banned:v});set()}
 // アカウント削除: 学籍番号も空くので、同じ学籍番号で新しく登録し直せます(新しいシリアルコードが必要)

@@ -1,7 +1,12 @@
 /* Bribly ID ログイン部品 (bribly-auth.js)  v1
    他のアプリに、この1行を入れて、Bribly.start({appId:'アプリ名'}) を呼ぶだけで、Bribly ID(学籍番号+パスワード)でログインできます。
      <script src="https://ken-web17.github.io/hayaken-viewer/bribly-auth.js"></script>
-   使い方・データの保存のしかたは、「Bribly ID 連携ガイド」を見てください。 */
+   使い方・データの保存のしかたは、「Bribly ID 連携ガイド」を見てください。
+   ■ 本人確認(学生証・シリアルコードで確認した人かどうか)
+     ・ログインした人の user.verified が true なら、本人確認ずみです。
+     ・Bribly.start({ appId:'...', requireVerified:true }) とすると、本人確認がまだの人は、このアプリに入れません
+       (「Briblyで本人確認をしてください」という画面が出て、onLogin は呼ばれません)。
+     ・本人確認を済ませて戻ってきた人のために、Bribly.reload() で、もう一度確認できます。 */
 (function () {
   'use strict';
   const SELF = (document.currentScript && document.currentScript.src) || '';
@@ -35,6 +40,12 @@
     catch (e) { throw new Error('IDまたはパスワードが違います'); }
   };
   B.signOut = () => B.auth.signOut();
+  // 本人確認を済ませたあとに、もう一度、ログイン中の人の情報を読み直す(読み直した人の情報を返す)
+  B.reload = async function () {
+    if (!B.auth || !B.auth.currentUser) return null;
+    await handleAuth(B.auth.currentUser);
+    return B.user;
+  };
 
   // ログインした人の情報(パスワードやシリアルコードなどは含めない)
   async function profile(u) {
@@ -45,7 +56,7 @@
     if (!s.exists) throw new Error('このアカウントは利用できません');
     const d = s.data();
     if (d.banned) throw new Error('このアカウントは利用できません');
-    return { pid, uid: u.uid, sid: d.sid, last: d.last, first: d.first, name: ((d.last || '') + ' ' + (d.first || '')).trim() };
+    return { pid, uid: u.uid, sid: d.sid, last: d.last, first: d.first, name: ((d.last || '') + ' ' + (d.first || '')).trim(), verified: d.verified !== false };
   }
 
   let settle = null;
@@ -57,7 +68,12 @@
     } else {
       try {
         B.user = await profile(u); hideLogin();
-        if (o.onLogin) o.onLogin(B.user);
+        if (o.requireVerified && !B.user.verified) { // 本人確認がまだの人は、入れない
+          B.pending = B.user; B.user = null; showNeedVerify(B.pending);
+        } else {
+          B.pending = null; hideNeedVerify();
+          if (o.onLogin) o.onLogin(B.user);
+        }
       } catch (err) {
         B._msg = err.message; B.user = null; await B.auth.signOut(); return; // サインアウトのあと、もう一度ここに来る
       }
@@ -123,6 +139,35 @@
     const er = box.querySelector('#bribly-err'); if (er) er.textContent = msg || '';
   }
   function hideLogin() { if (box) box.style.display = 'none'; }
+
+  // 本人確認がまだの人に見せる画面(requireVerified:true のとき)
+  let vbox = null;
+  function showNeedVerify(p) {
+    if (B._opt.ui === false || typeof document === 'undefined') return;
+    if (!document.body) { document.addEventListener('DOMContentLoaded', () => showNeedVerify(p)); return; }
+    if (!vbox) {
+      vbox = document.createElement('div'); vbox.id = 'bribly-verify';
+      vbox.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:linear-gradient(150deg,#1e3a8a,#2563eb 55%,#38bdf8);display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,"Hiragino Sans","Yu Gothic",sans-serif;overflow:auto';
+      const bt = 'display:block;width:100%;box-sizing:border-box;padding:14px;margin:10px 0 0;border:0;border-radius:10px;font-size:16px;font-weight:700;text-align:center;text-decoration:none;cursor:pointer;';
+      vbox.innerHTML = '<div style="background:#fff;border-radius:18px;padding:26px 22px;width:100%;max-width:380px;box-shadow:0 24px 60px #0005;color:#0f172a">'
+        + '<div style="font-size:22px;font-weight:800;color:#1e3a8a">本人確認が必要です</div>'
+        + '<p style="margin:10px 0 4px;font-size:14px;line-height:1.7">' + (B._opt.name ? esc(B._opt.name) + ' は、' : 'このアプリは、') + '本人確認が済んだ人だけが使えます。</p>'
+        + '<p style="margin:0;font-size:13px;color:#64748b;line-height:1.7">Bribly を開いて、マイページから本人確認を済ませてください。済んだら、下の「確認が済んだ」を押します。</p>'
+        + '<a id="bribly-vopen" target="_blank" rel="noopener" style="' + bt + 'background:#1d4ed8;color:#fff">Bribly を開く</a>'
+        + '<button id="bribly-vre" type="button" style="' + bt + 'background:#e2e8f0;color:#0f172a">確認が済んだ</button>'
+        + '<p id="bribly-vmsg" style="color:#dc2626;font-size:13px;min-height:18px;margin:10px 0 0"></p>'
+        + '<button id="bribly-vout" type="button" style="' + bt + 'background:none;color:#64748b;font-size:14px;padding:6px">ログアウト</button></div>';
+      document.body.append(vbox);
+      vbox.querySelector('#bribly-vre').onclick = async () => {
+        const m = vbox.querySelector('#bribly-vmsg'); m.textContent = '';
+        try { const u = await B.reload(); if (!u) m.textContent = 'まだ、本人確認が済んでいません'; } catch (e) { m.textContent = e.message; }
+      };
+      vbox.querySelector('#bribly-vout').onclick = () => B.signOut();
+    }
+    vbox.querySelector('#bribly-vopen').href = BASE;
+    vbox.style.display = 'flex';
+  }
+  function hideNeedVerify() { if (vbox) vbox.style.display = 'none'; }
 
   // 「〇〇さん ログアウト」を、指定した場所に表示する
   B.badge = function (el) {
