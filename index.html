@@ -155,10 +155,10 @@ html.deadbot .fab{bottom:14px}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="common.js?v=3.10.2"></script>
-<script src="legal.js?v=3.10.2"></script>
-<script src="verify-config.js?v=3.10.2"></script>
-<script src="verify.js?v=3.10.2"></script>
+<script src="common.js?v=3.10.1"></script>
+<script src="legal.js?v=3.10.1"></script>
+<script src="verify-config.js?v=3.10.1"></script>
+<script src="verify.js?v=3.10.1"></script>
 <script>
 function fixReload(){Promise.resolve(typeof auth!='undefined'&&auth.signOut()).finally(()=>location.reload())}
 window.onerror=m=>{document.body.insertAdjacentHTML('afterbegin','<div style="color:#dc2626;padding:14px;white-space:pre-wrap;font:14px sans-serif">エラー: '+String(m)+'\n\nCtrl+Shift+R で再読み込みしても直らないときは、このメッセージを開発者に伝えてください。\n<button onclick="fixReload()" style="margin-top:8px;padding:8px 14px">ログアウトして再読み込み</button></div>')};
@@ -906,7 +906,7 @@ function nd(i){toTop();const n=_n[i];$('#m').innerHTML=`<button class="b g" oncl
 /* ---------- マイページ ---------- */
 function me(){
   $('#m').innerHTML=`<h2>マイページ</h2>
-  <div class=card><dl><dt>名前</dt><dd>${e(P.last+' '+P.first)}</dd><dt>ログインID</dt><dd>${e(P.sid)}</dd><dt>シリアルコード</dt><dd>${e(P.serial||'なし')}</dd><dt>本人確認</dt><dd>${P.verified===false?'まだ':'済み'}</dd><dt>パスワード</dt><dd>********</dd></dl><div style="margin-top:12px">${P.verified===false?'<button class="b" onclick="vfOpen()">本人確認をする</button>':''}<button class="b g" onclick="vfNameStart()">名前・学籍番号を変更する</button></div></div>
+  <div class=card><dl><dt>名前</dt><dd>${e(P.last+' '+P.first)}</dd><dt>ログインID</dt><dd>${e(P.sid)}</dd><dt>シリアルコード</dt><dd>${e(P.serial||'なし')}</dd><dt>本人確認</dt><dd>${P.verified===false?'まだ':'済み'}</dd><dt>パスワード</dt><dd>********</dd></dl><div style="margin-top:12px">${P.verified===false?'<button class="b" onclick="vfOpen()">本人確認をする</button>':''}</div></div>
   <details><summary>パスワードを変更する</summary><input id=op type=password placeholder=現在のパスワード><input id=n1 type=password placeholder=新しいパスワード><input id=n2 type=password placeholder=新しいパスワード(確認)>
    <p class=s>${PWMSG}</p><button class="b big" onclick=chgPw()>変更する</button></details>
   <details ontoggle="if(this.open)npRender('#npbox')"><summary>通知の設定</summary><div id=npbox><p class=s>読み込み中…</p></div></details>

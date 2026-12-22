@@ -1,6 +1,6 @@
 /* 本人確認(学生証・シリアルコード・名前の変更)。index.html から読み込まれる。
    使うもの: auth, db, P, PID, $, $v, e, fmt, toast, syncNow(index.html のもの) */
-const VF = { mode: 'id', img: null, ocr: null, stream: null, chg: null };
+const VF = { img: null, ocr: null, stream: null };
 const VF_AR = 85.6 / 54; // カードの縦横比
 // 学生証から切り抜く3か所(カード全体を 1 としたときの 左・上・幅・高さ)。サンプルの学生証から測った
 // 手ぶれに強いように、少し広めに切り抜く。生年月日(氏名の下)・住所(発行日の上)・印鑑(発行日の右下)には、かからない範囲
@@ -67,7 +67,7 @@ async function vfHome() {
   }
   d.innerHTML = `<div class=vfin><button class="b g" onclick=vfClose()>閉じる</button><h2>本人確認</h2>
     <p class=s>本人確認が済むと、「本人確認済の人だけに見せる」教材も見られます。方法を選んでください。</p>
-    <div class="card vfpick" onclick="vfPrivacy('id')"><div><b>① 学生証で確認する</b> <span class=chip style="background:#16a34a;margin:0 0 0 6px">おすすめ</span>
+    <div class="card vfpick" onclick="vfPrivacy()"><div><b>① 学生証で確認する</b> <span class=chip style="background:#16a34a;margin:0 0 0 6px">おすすめ</span>
       <div class=s style="margin-top:4px">条件がそろえば、その場で完了します。</div>
       ${rq.id ? `<div class=s style="margin-top:6px;color:#b45309">提出ずみ (${fmt(rq.id.at)})。管理者の確認をお待ちください。</div>` : ''}</div><span class=vfarr>›</span></div>
     <div class="card vfpick" onclick="vfSerial()"><div><b>② 本人確認シリアルコード</b>
@@ -109,64 +109,29 @@ async function vfUseSerial() {
   vfClose();
 }
 
-/* ---------- プライバシーの説明(手順・取得するもの・削除)。mode: id=①学生証で本人確認 / name=名前・学籍番号の変更 ---------- */
-function vfPrivacy(mode) {
-  vfStop(); VF.mode = mode || 'id';
-  const st = VF.mode == 'id' ? [
+/* ---------- ①学生証: プライバシーの説明(手順・取得するもの・削除) ---------- */
+function vfPrivacy() {
+  vfStop();
+  const st = [
     ['学生証を、枠に合わせて撮ります。', '撮った写真は、端末の中だけで扱います。'],
     ['必要な3か所だけを、端末の中で切り抜きます。', '学籍番号・氏名・発行日だけです。住所・生年月日・顔写真は、切り抜かれず、保存も送信もされません。'],
     ['切り抜いた画像を、文字認識のために送ります。', '認証用のサーバーに送ります。文字の読み取りには、Google の Gemini を使います。管理者には送られません。'],
     ['登録情報と合えば、その場で完了します。', '完了したら、画像はすぐに削除します。サーバーには保存しません。'],
     ['合わなかったときは、選べます。', 'もう一度撮る(画像は削除)か、管理者に提出するかを選べます。提出すると、確認が終わるまで画像が保存され(最大3日)、管理者が確認したあとで削除します。']
-  ] : [
-    ['学生証を、枠に合わせて撮ります。', '撮った写真は、端末の中だけで扱います。変更後の名前・学籍番号が、学生証に書かれている必要があります。'],
-    ['必要な3か所だけを、端末の中で切り抜きます。', '学籍番号・氏名・発行日だけです。住所・生年月日・顔写真は、切り抜かれず、保存も送信もされません。'],
-    ['切り抜いた画像を、管理者に提出します。', '確認が終わるまで保存され(最大3日)、管理者が確認したあとで削除します。文字認識のサービスには、送りません。'],
-    ['管理者が確認すると、変更されます。', '変更が終わったら、お知らせでお伝えします。']
   ];
-  vfBox().innerHTML = `<div class=vfin><button class="b g" onclick=vfBack()>戻る</button><h2>プライバシーについて</h2>
+  vfBox().innerHTML = `<div class=vfin><button class="b g" onclick=vfHome()>戻る</button><h2>プライバシーについて</h2>
     <p class=s>学生証には、住所などの情報もあります。取るのは、必要なものだけです。</p>
     ${st.map((x, i) => `<div class=vfst><div class=vfn>${i + 1}</div><div><b>${e(x[0])}</b><div class=s style="margin-top:2px;font-size:13px">${e(x[1])}</div></div></div>`).join('')}
-    <button class="b big" onclick=vfAgree()>同意して開始</button></div>`;
+    <button class="b big" onclick=vfInfo()>同意して開始</button></div>`;
 }
-function vfAgree() { VF.mode == 'id' ? vfInfo() : vfCamera(); }
-// 「戻る」「やめる」: 名前・学籍番号の変更の途中なら、入力の画面へ。①の途中なら、本人確認の最初の画面へ
-function vfBack() { VF.mode == 'name' ? vfNameStart() : vfHome(); }
 
-/* ---------- 登録情報の確認(①の最初)。ここからも、名前・学籍番号の変更に進める ---------- */
+/* ---------- 登録情報の確認 ---------- */
 function vfInfo() {
-  vfBox().innerHTML = `<div class=vfin><button class="b g" onclick="vfPrivacy('id')">戻る</button><h2>登録情報の確認</h2>
+  vfBox().innerHTML = `<div class=vfin><button class="b g" onclick=vfPrivacy()>戻る</button><h2>登録情報の確認</h2>
     <p>Bribly ID に登録している情報は、正しいですか?</p>
     <div class=card><dl><dt>氏名</dt><dd>${e(P.last + ' ' + P.first)}</dd><dt>学籍番号</dt><dd>${e(P.sid)}</dd></dl></div>
-    <button class="b big" onclick=vfCamera()>正しい。撮影へ進む</button>
-    <button class="b g big" onclick=vfNameStart()>ちがう。修正したい<small>修正には、学生証での確認が必要です(管理者が確認。最大3日)</small></button></div>`;
-}
-
-/* ---------- 名前・学籍番号の変更(マイページと、登録情報の確認から) ---------- */
-async function vfNameStart(msg) {
-  VF.mode = 'name'; vfStop();
-  const d = vfBox();
-  d.innerHTML = `<div class=vfin><button class="b g" onclick=vfClose()>閉じる</button><h2>名前・学籍番号の変更</h2><p class=s>読み込み中…</p></div>`;
-  let rq = null; try { const s = await db.doc('vreqs/' + PID + '_name').get(); if (s.exists) rq = s.data(); } catch (x) { }
-  const c = VF.chg || { last: P.last, first: P.first, sid: P.sid };
-  d.innerHTML = `<div class=vfin><button class="b g" onclick=vfClose()>閉じる</button><h2>名前・学籍番号の変更</h2>
-    <p class=s>いまの登録: ${e(P.last + ' ' + P.first)} / ${e(P.sid)}</p>
-    ${rq ? `<div class=vfwarn>申請ずみ: ${e(rq.newLast + ' ' + rq.newFirst)} / ${e(rq.newSid || P.sid)} (${fmt(rq.at)})。管理者の確認をお待ちください。もう一度申請すると、前の申請は、上書きされます。</div>` : ''}
-    <div class=two><div><label>姓</label><input id=nl value="${e(c.last)}"></div><div><label>名</label><input id=nf value="${e(c.first)}"></div></div>
-    <label>学籍番号(7桁)</label><input id=ns inputmode=numeric maxlength=7 value="${e(c.sid)}">
-    <p class=s>学生証に書かれているとおりに、入力してください。変更には、学生証での本人確認が必要です。管理者が確認します(最大3日)。学籍番号を変えると、ログインIDも変わります。</p>
-    <p id=er class=err>${e(msg || '')}</p><button class="b big" onclick=vfNameNext()>次へ</button></div>`;
-}
-async function vfNameNext() {
-  const l = $v('#nl').trim(), f = $v('#nf').trim(), s = $v('#ns').trim();
-  if (!l || !f || !s) return err('姓・名・学籍番号を入力してください');
-  if (!sidOK(s)) return err('学籍番号が正しくありません(7桁の数字)');
-  if (l == P.last && f == P.first && s == P.sid) return err('いまの登録と同じです');
-  if (s.toLowerCase() != (P.sidKey || P.sid.toLowerCase())) {
-    try { if ((await db.doc('sids/' + s.toLowerCase()).get()).exists) return err('この学籍番号は、すでに登録されています'); } catch (x) { }
-  }
-  VF.chg = { last: l, first: f, sid: s };
-  vfPrivacy('name');
+    <p class=s>学生証と、ちがうところがあるときは、先に管理者に連絡してください。ちがったまま進むと、即時認証はできません。</p>
+    <button class="b big" onclick=vfCamera()>正しい。撮影へ進む</button></div>`;
 }
 
 /* ---------- カメラ ---------- */
@@ -177,7 +142,7 @@ async function vfCamera() {
     <div class=vffr id=vffr><div class=vfph style="left:${ph[0]};top:${ph[1]};width:${ph[2]};height:${ph[3]}"></div></div>
     <div class=vfmsg id=vfm1>白い枠にカードを合わせ、顔写真が黄色い枠に入るようにしてください</div>
     <div class=vfmsg id=vfm2>文字がはっきり読めるように、明るいところで、ピントが合うまで待ってから撮ってください</div>
-    <div class=vfbar><button class="b g" onclick=vfBack()>やめる</button><button class=vfshot onclick=vfShot()>撮る</button></div></div>`;
+    <div class=vfbar><button class="b g" onclick=vfHome()>やめる</button><button class=vfshot onclick=vfShot()>撮る</button></div></div>`;
   vfLayout(); addEventListener('resize', vfLayout);
   try {
     VF.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
@@ -230,7 +195,7 @@ function vfReview() {
     <button class="b big" onclick=vfNext()>このまま進む</button>
     <button class="b g big" onclick=vfCamera()>やり直す</button></div>`;
 }
-function vfNext() { VF.mode == 'name' ? vfSubmit('name') : vfRun(); }
+function vfNext() { vfRun(); }
 
 /* ---------- 進み具合の表示(アップ中 → 認証中 → 削除中) ---------- */
 const VFROWS = [{ t: '切り抜いた画像をアップ中', s: 'wait', x: '' }, { t: '認証中', s: 'wait', x: '' }, { t: '撮影データを削除中', s: 'wait', x: '' }];
@@ -285,16 +250,13 @@ function vfFail(msgs) {
 }
 async function vfRetry() { await vfDelete(); vfCamera(); }
 
-/* ---------- 管理者への提出(id=学生証での本人確認 / name=名前・学籍番号の変更) ---------- */
-async function vfSubmit(kind) {
-  kind = kind || 'id';
+/* ---------- 管理者への提出(学生証) ---------- */
+async function vfSubmit() {
   if (!VF.img) return vfHome();
-  const d = { pid: PID, kind, status: 'pending', at: Date.now(), name: P.last + ' ' + P.first, sid: P.sid, img: VF.img };
-  if (kind == 'id') d.ocr = VF.ocr || null;
-  if (kind == 'name') { d.newLast = VF.chg.last; d.newFirst = VF.chg.first; d.newSid = VF.chg.sid; }
-  try { await db.doc('vreqs/' + PID + '_' + kind).set(d); }
+  const d = { pid: PID, kind: 'id', status: 'pending', at: Date.now(), name: P.last + ' ' + P.first, sid: P.sid, img: VF.img, ocr: VF.ocr || null };
+  try { await db.doc('vreqs/' + PID + '_id').set(d); }
   catch (x) { return toast('提出できませんでした。もう一度お試しください'); }
-  VF.img = null; VF.ocr = null; VF.chg = null;
+  VF.img = null; VF.ocr = null;
   vfBox().innerHTML = `<div class=vfin style="text-align:center"><h2 style="margin-top:40px">提出しました</h2>
     <p>管理者が確認します(最大3日)。確認が済んだら、お知らせでお伝えします。</p>
     <p class=s>画像は、管理者が確認したあとで削除されます。</p><button class="b big" onclick=vfClose()>閉じる</button></div>`;
