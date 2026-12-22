@@ -1,5 +1,5 @@
 // 共通部品。★バージョンはここだけ書き換えればOK(Claudeが更新のたびに変更します)
-const APP_VERSION='3.10.1',APP_DATE='2026-12-20';
+const APP_VERSION='3.11.0',APP_DATE='2026-12-22';
 const $=s=>document.querySelector(s),$v=s=>$(s).value;
 const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=t=>new Date(t).toLocaleString('ja-JP');
@@ -51,6 +51,28 @@ async function getBlob64(id){
   return parts.join('');
 }
 const b64ToU8=b=>{const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u};
+
+/* ---- ファイルの種類(PDF・画像・動画・音声)。どれも、blobs/ID に約0.9MBずつ分けて保存する ---- */
+const BT=['pdf','image','video','audio'];                 // データを持つ種類(フォルダ・テキストは除く)
+const isBT=t=>BT.includes(t);
+const TLABEL={folder:'フォルダ',pdf:'PDF',image:'画像',video:'動画',audio:'音声',text:'テキスト'};
+const ICLBL={pdf:'PDF',image:'画像',video:'動画',audio:'音声',text:'TXT'};   // 本棚のアイコンに出す文字
+const MAXMB={pdf:7,image:8,video:25,audio:15};             // 1ファイルの大きさの上限(MB)
+const ACCEPT={pdf:'application/pdf',image:'image/*',video:'video/*',audio:'audio/*'};
+const EXTMIME={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',bmp:'image/bmp',mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',webm:'video/webm',mp3:'audio/mpeg',m4a:'audio/mp4',aac:'audio/aac',wav:'audio/wav',ogg:'audio/ogg',oga:'audio/ogg',flac:'audio/flac'};
+// ファイルの種類を判定する(対応していなければ null)
+const kindOf=f=>{const m=(f.type||'').toLowerCase(),n=(f.name||'').toLowerCase();
+  if(m=='application/pdf'||/\.pdf$/.test(n))return 'pdf';
+  if(m.startsWith('image/')||/\.(jpe?g|png|gif|webp|bmp|heic|heif)$/.test(n))return 'image';
+  if(m.startsWith('video/')||/\.(mp4|m4v|mov|webm)$/.test(n))return 'video';
+  if(m.startsWith('audio/')||/\.(mp3|m4a|aac|wav|ogg|oga|flac)$/.test(n))return 'audio';
+  return null};
+const isHeic=f=>/heic|heif/i.test((f.type||'')+' '+(f.name||''));   // ほとんどのブラウザで表示できない
+const stripExt=n=>String(n||'').replace(/\.[^.]+$/,'');
+const mimeOfFile=(f,k)=>{const m=(f.type||'').toLowerCase();if(m&&m!='application/octet-stream')return m;const x=((f.name||'').split('.').pop()||'').toLowerCase();return EXTMIME[x]||({image:'image/jpeg',video:'video/mp4',audio:'audio/mpeg',pdf:'application/pdf'}[k])};
+const mimeOf=it=>it.mime||({image:'image/jpeg',video:'video/mp4',audio:'audio/mpeg',pdf:'application/pdf'}[it.type]||'application/octet-stream');
+// 画像・動画・音声のデータを、ブラウザで使える一時的なアドレス(blob:)にする。使い終わったら URL.revokeObjectURL で捨てる
+async function mediaUrl(it){return URL.createObjectURL(new Blob([b64ToU8(await getBlob64(it.id))],{type:mimeOf(it)}))}
 // PDFを読み込む(画面には出さない)。ビューア「ひらく」用
 let PDFID=null;
 async function getPdf(id,key){ // key を渡すと、同じものを何度も読み込まずに使い回す

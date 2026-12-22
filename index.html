@@ -36,6 +36,18 @@ input[type=checkbox]{width:auto;margin:0 8px 0 0}
 .it{display:flex;gap:14px;align-items:center;background:#fff;border-radius:14px;padding:14px;margin:10px 0;box-shadow:0 1px 3px #0001;cursor:pointer}
 .ic{flex:none;width:42px;height:42px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800}
 .ic.f{background:#fef3c7}.ic.f{position:relative}.ic.f svg{width:30px;fill:#d97706}.ic.f .mk{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:700;padding-top:4px}.ic.pdf{background:#fee2e2;color:#b91c1c}.ic.text{background:#dbeafe;color:#1d4ed8}
+.ic.image{background:#dcfce7;color:#15803d}.ic.video{background:#ede9fe;color:#6d28d9}.ic.audio{background:#cffafe;color:#0e7490}
+.ic{position:relative;overflow:hidden}
+.ic .icbg{position:absolute;inset:0;background-size:cover;background-position:center;opacity:.34}
+.ic .icl{position:relative;opacity:.7}
+.vmedia{position:relative;max-width:900px;margin:0 auto;padding:14px 10px;text-align:center;color:#fff}
+.vmedia .mw{position:relative;display:inline-block;max-width:100%;line-height:0;border-radius:10px;overflow:hidden;background:#000}
+.vmedia video{max-width:100%;max-height:calc(100vh - 170px);display:block;background:#000;-webkit-touch-callout:none}
+.vmedia audio{width:100%;margin-top:14px}
+.vmedia .big{font-size:64px;line-height:1.2;margin-top:30px}
+.vmedia .wmk{position:absolute;inset:0;pointer-events:none;color:#fff;opacity:.5;font-size:12px;line-height:1.4;text-shadow:0 1px 2px #000}
+.vmedia .wmk span{position:absolute;white-space:nowrap}
+.vmedia .wt{margin-top:10px;font-size:12px;color:#94a3b8}
 .s{font-size:12px;color:#64748b}.err{color:#dc2626;font-size:13px;min-height:18px;margin:6px 0}.red{color:#dc2626;font-weight:800}
 .chip{color:#fff;border-radius:8px;padding:3px 9px;font-size:12px;font-weight:700;margin-right:8px}
 .or{text-align:center;color:#94a3b8;font-size:12px;margin:14px 0 6px}
@@ -155,10 +167,10 @@ html.deadbot .fab{bottom:14px}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="firebase-config.js"></script>
-<script src="common.js?v=3.10.1"></script>
-<script src="legal.js?v=3.10.1"></script>
-<script src="verify-config.js?v=3.10.1"></script>
-<script src="verify.js?v=3.10.1"></script>
+<script src="common.js?v=3.11.0"></script>
+<script src="legal.js?v=3.11.0"></script>
+<script src="verify-config.js?v=3.11.0"></script>
+<script src="verify.js?v=3.11.0"></script>
 <script>
 function fixReload(){Promise.resolve(typeof auth!='undefined'&&auth.signOut()).finally(()=>location.reload())}
 window.onerror=m=>{document.body.insertAdjacentHTML('afterbegin','<div style="color:#dc2626;padding:14px;white-space:pre-wrap;font:14px sans-serif">エラー: '+String(m)+'\n\nCtrl+Shift+R で再読み込みしても直らないときは、このメッセージを開発者に伝えてください。\n<button onclick="fixReload()" style="margin-top:8px;padding:8px 14px">ログアウトして再読み込み</button></div>')};
@@ -338,9 +350,9 @@ const gcol=g=>GC[g]||['#7c3aed','#db2777','#0891b2','#ca8a04','#475569'][[...g].
 const gchip=x=>x.genre?`<span class=gc style="background:${gcol(x.genre)}">${e(x.genre)}</span>`:'';
 const FOLDER='<svg viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
 const LOCK='<svg viewBox="0 0 24 24"><path d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V8a3 3 0 0 0-6 0z"/></svg>';
-const icon=it=>{if(it.type!='folder')return `<span class="ic ${it.type}">${it.type=='pdf'?'PDF':'TXT'}</span>`;const c=it.color||'#d97706';return `<span class="ic f" style="background:${c}22">${FOLDER.replace('<svg','<svg style="fill:'+c+'"')}${it.mark?`<b class=mk>${e(it.mark)}</b>`:''}</span>`};
+const icon=it=>{if(it.type!='folder'){const bg=(isBT(it.type)&&typeof it.th=='string'&&it.th.startsWith('data:image/jpeg;base64,'))?`<i class=icbg style="background-image:url(${it.th})"></i>`:'';return `<span class="ic ${it.type}">${bg}<b class=icl>${ICLBL[it.type]||'TXT'}</b></span>`}const c=it.color||'#d97706';return `<span class="ic f" style="background:${c}22">${FOLDER.replace('<svg','<svg style="fill:'+c+'"')}${it.mark?`<b class=mk>${e(it.mark)}</b>`:''}</span>`};
 function meta(it){const d=days(it.expiry);
-  return `<div class=s>${it.type=='folder'?'フォルダ':it.type=='pdf'?'PDF':'テキスト'} / v${it.version} / 有効期限: ${it.expiry||'なし'}${d!==null?` <span class="${d<=7?'red':''}">(あと${d}日)</span>`:''}</div>`}
+  return `<div class=s>${TLABEL[it.type]||'テキスト'} / v${it.version} / 有効期限: ${it.expiry||'なし'}${d!==null?` <span class="${d<=7?'red':''}">(あと${d}日)</span>`:''}</div>`}
 const lvl0=x=>(!x.to||x.to.includes('all')||x.to.includes(PID))?'v':(x.pv&&(x.pv.includes('all')||x.pv.includes(PID)))?'p':'n'; // v=見れる p=プレビュー n=見れない
 // 本人確認がまだの人には、「本人確認済のみ」のファイル(vo が false 以外)は見せない
 const unv=()=>!!P&&P.verified===false;
@@ -425,12 +437,12 @@ async function openFile(id){
   if(lvl(it)=='p')return openLocked(it);
   if(lvl(it)=='n'){cur=null;return drawShelf()}
   if(isNewFile(it))markOpened(id);
-  $('#m').innerHTML=`<button class="b g ib" onclick="cur=null;drawShelf()">${IC(I.back,18)}</button><h2>${e(it.name)}</h2>${it.type=='pdf'&&it.body?`<p class=subt>${e(it.body)}</p>`:''}<div class=mrow>${gchip(it)}${meta(it)}</div>
-   ${it.type=='pdf'?`<button class="b big openb" onclick="openViewer('${id}')">${IC(I.open,22)}<span>ひらく</span></button><div id=thumbs class="thumbs nosel"><p class=s style="grid-column:1/-1">読み込み中…</p></div>`:`<div class=card style="white-space:pre-wrap">${e(it.body)}</div>`}
+  $('#m').innerHTML=`<button class="b g ib" onclick="cur=null;drawShelf()">${IC(I.back,18)}</button><h2>${e(it.name)}</h2>${isBT(it.type)&&it.body?`<p class=subt>${e(it.body)}</p>`:''}<div class=mrow>${gchip(it)}${meta(it)}</div>
+   ${isBT(it.type)?`<button class="b big openb" onclick="openViewer('${id}')">${IC(I.open,22)}<span>ひらく</span></button>${it.type=='pdf'?`<div id=thumbs class="thumbs nosel"><p class=s style="grid-column:1/-1">読み込み中…</p></div>`:''}`:`<div class=card style="white-space:pre-wrap">${e(it.body)}</div>`}
    <p><button class="b g mini" onclick="$('#vh').hidden=!$('#vh').hidden">バージョン履歴</button></p>
    <div id=vh hidden class=s>${(it.history||[]).slice().reverse().map(h=>`v${h.v} / ${fmt(h.at)} ${e(h.note||'')}`).join('<br>')}</div>`;
-  if(it.type!='pdf')db.collection('logs').add({itemId:id,uid:PID,name:P.last+' '+P.first,at:Date.now()});
-  else drawThumbs(it);
+  if(!isBT(it.type))db.collection('logs').add({itemId:id,uid:PID,name:P.last+' '+P.first,at:Date.now()});
+  else if(it.type=='pdf')drawThumbs(it);
 }
 // 全ページを小さく並べたプレビュー(押すと、そのページから「ひらく」)
 async function drawThumbs(it){
@@ -452,7 +464,7 @@ async function drawThumbs(it){
 async function openLocked(it){
   $('#m').innerHTML=`<button class="b g ib" onclick="cur=null;drawShelf()">${IC(I.back,18)}</button><h2>${e(it.name)}</h2>${gchip(it)}${meta(it)}
    <div class="lockbox nosel" oncontextmenu="return false"><div id=lkimg><div class=fake></div></div><div class=lkov>${LOCK}<b style="font-size:18px">プレビュー</b><span>このファイルを見るには、管理者の承認が必要です</span></div></div><div id=rq></div>`;
-  if(it.type=='pdf'&&it.pvImg){try{const s=await db.doc('previews/'+it.id).get();if(s.exists)$('#lkimg').innerHTML=`<img src="${s.data().img}" draggable=false>`}catch(x){}}
+  if(isBT(it.type)&&it.pvImg){try{const s=await db.doc('previews/'+it.id).get();if(s.exists)$('#lkimg').innerHTML=`<img src="${s.data().img}" draggable=false>`}catch(x){}}
   lockedState(it);
 }
 async function lockedState(it){
@@ -492,16 +504,22 @@ async function openViewer(id,startPage){
   const d=document.createElement('div');d.id='vw';d.className='viewer nosel';
   d.innerHTML=`<div class=vbar><button class=vi onclick=closeViewer()>${IC(I.back)}</button><div class=vt>${e(it.name)}</div>
    <div id=vuc class=vuc hidden><button id=vundo class=vi onclick=vUndo() disabled>${IC(I.undo)}</button><button id=vredo class=vi onclick=vRedo() disabled>${IC(I.redo)}</button></div>
-   <span id=vpn class=vpn></span><button class=vi id=vfs onclick=vFs()>${IC(I.fs)}</button><button class=vi onclick=vDl()>${IC(I.dl)}</button></div>
+   <span id=vpn class=vpn></span><button class=vi id=vfs onclick=vFs()>${IC(I.fs)}</button>${it.type=='pdf'?`<button class=vi onclick=vDl()>${IC(I.dl)}</button>`:''}</div>
   <div id=vs class=vscroll><div id=vp class=vpages><p class=vld>読み込み中…</p></div></div>
-  <button id=fab class=fab onclick=enterEdit()>${IC(I.pen,26)}<span>書き込み</span></button>
+  <button id=fab class=fab onclick=enterEdit() ${(it.type=='video'||it.type=='audio')?'hidden':''}>${IC(I.pen,26)}<span>書き込み</span></button>
   <div id=vtb class=vtb hidden><div id=vopt class=vopt></div><div class=vtools>${[['hand',I.hand],['pen',I.pen],['mk',I.mk],['er',I.er],['stk',I.stk]].map(([k,p])=>`<button data-t=${k} onclick="setTool('${k}')">${IC(p,24)}</button>`).join('')}<button onclick=vClear()>${IC(I.trash,24)}</button><button class=vdone onclick=exitEdit()>${IC(I.check,24)}</button></div></div>`;
   document.body.append(d);document.body.style.overflow='hidden';fitFull();vApply();
   const s=$('#vs');
+  if(it.type=='video'||it.type=='audio'){ // 動画・音声: 書き込みやズームは無し。ふつうに操作できるようにする
+    s.style.touchAction='auto';const pn=$('#vpn');if(pn)pn.hidden=true;
+    try{await openMedia(it)}catch(x){const b=$('#vp');if(b)b.innerHTML='<p class=vld>表示できませんでした: '+e(x.message||x)+'</p>'}
+    return;
+  }
   s.addEventListener('pointerdown',vDown);s.addEventListener('pointermove',vMove);s.addEventListener('pointerup',vUp);s.addEventListener('pointercancel',vUp);s.addEventListener('lostpointercapture',vUp);
   s.addEventListener('wheel',ev=>{if(ev.ctrlKey){ev.preventDefault();const r=s.getBoundingClientRect();setZoom(V.z*Math.exp(-ev.deltaY*.01),ev.clientX-r.left,ev.clientY-r.top)}},{passive:false});
   s.addEventListener('scroll',updPn);
   try{
+    if(it.type=='image'){await openImage(it);return}
     const [pdf,nt]=await Promise.all([getPdf(id,id+'@'+it.version),db.doc('notes/'+PID+'_'+id).get().catch(()=>null)]);
     if(nt&&nt.exists){V.strokes=nt.data().strokes||[];V.stk=nt.data().stk||[];if(nt.data().ver&&nt.data().ver!=it.version)toast('新しいバージョンです。書き込みを引き継ぎました')}
     if(!$('#vw'))return;
@@ -522,9 +540,43 @@ async function openViewer(id,startPage){
     drawStk();updPn();
   }catch(x){const b=$('#vp');if(b)b.innerHTML='<p class=vld>表示できませんでした: '+e(x.message||x)+'</p>'}
 }
+// 画像: 1ページのPDFのように見せる(書き込みも、PDFと同じように使える)
+async function openImage(it){
+  const wm=P.last+' '+P.first+'  /  '+(P.serial||P.sid);
+  const [url,nt]=await Promise.all([mediaUrl(it),db.doc('notes/'+PID+'_'+it.id).get().catch(()=>null)]);
+  try{
+    if(nt&&nt.exists){V.strokes=nt.data().strokes||[];V.stk=nt.data().stk||[];if(nt.data().ver&&nt.data().ver!=it.version)toast('新しいバージョンです。書き込みを引き継ぎました')}
+    const im=await new Promise((ok,ng)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>ng(new Error('画像を開けませんでした'));i.src=url});
+    if(!$('#vw'))return;
+    const sc=Math.min(1,2400/Math.max(im.naturalWidth,im.naturalHeight)),cw=Math.max(1,Math.round(im.naturalWidth*sc)),ch=Math.max(1,Math.round(im.naturalHeight*sc));
+    const box=$('#vp');box.innerHTML='';
+    const w=document.createElement('div');w.className='vpg';w.dataset.p=1;w.dataset.a=ch/cw;w.style.aspectRatio=cw+'/'+ch;
+    w.innerHTML='<canvas class=pdfc></canvas><canvas class=mkl></canvas><canvas class=penl></canvas><div class=vstl></div>';
+    box.append(w);w.querySelectorAll('canvas').forEach(c=>{c.width=cw;c.height=ch});
+    const x=w.querySelector('.pdfc').getContext('2d');x.drawImage(im,0,0,cw,ch);
+    x.font=Math.round(cw/55)+'px sans-serif';x.textAlign='center';x.lineWidth=Math.max(2,cw/400);x.strokeStyle='rgba(255,255,255,.65)';x.fillStyle='rgba(0,0,0,.55)';
+    x.strokeText(wm,cw/2,ch*0.985);x.fillText(wm,cw/2,ch*0.985);
+    redraw(1);drawStk();updPn();
+  }finally{URL.revokeObjectURL(url)} // 画像は、キャンバスに描いたら、元のデータは捨てる
+}
+// 動画・音声: ダウンロードボタンなし。名前を、画面にうっすら重ねる
+async function openMedia(it){
+  const wm=P.last+' '+P.first+'  /  '+(P.serial||P.sid),url=await mediaUrl(it);
+  if(!$('#vw')){URL.revokeObjectURL(url);return}
+  V.url=url;
+  const box=$('#vp');
+  if(it.type=='video'){
+    box.innerHTML=`<div class=vmedia><div class=mw><video id=vmv src="${url}" controls playsinline controlsList="nodownload noremoteplayback nofullscreen" disablePictureInPicture disableRemotePlayback oncontextmenu="return false"></video><div class=wmk><span style="left:8px;top:8px">${e(wm)}</span><span style="right:8px;top:42%">${e(wm)}</span><span style="left:8px;bottom:44px">${e(wm)}</span></div></div></div>`;
+  }else{
+    box.innerHTML=`<div class=vmedia><div class=big>♪</div><audio id=vmv src="${url}" controls controlsList="nodownload noremoteplayback" oncontextmenu="return false"></audio><div class=wt>${e(wm)}</div></div>`;
+  }
+  const m=$('#vmv');if(m)m.onerror=()=>{box.innerHTML='<p class=vld>この端末では、再生できない形式です</p>'};
+}
 async function closeViewer(){
   clearTimeout(_st);await vFlush();
   try{if(document.fullscreenElement)document.exitFullscreen()}catch(x){}
+  document.querySelectorAll('#vw video,#vw audio').forEach(m=>{try{m.pause();m.removeAttribute('src');m.load()}catch(x){}});
+  if(V.url){URL.revokeObjectURL(V.url);V.url=null}
   $('#vw')?.remove();document.body.style.overflow='';V.it=null;
 }
 function vFs(){const d=document.documentElement;
@@ -906,7 +958,7 @@ function nd(i){toTop();const n=_n[i];$('#m').innerHTML=`<button class="b g" oncl
 /* ---------- マイページ ---------- */
 function me(){
   $('#m').innerHTML=`<h2>マイページ</h2>
-  <div class=card><dl><dt>名前</dt><dd>${e(P.last+' '+P.first)}</dd><dt>ログインID</dt><dd>${e(P.sid)}</dd><dt>シリアルコード</dt><dd>${e(P.serial||'なし')}</dd><dt>本人確認</dt><dd>${P.verified===false?'まだ':'済み'}</dd><dt>パスワード</dt><dd>********</dd></dl><div style="margin-top:12px">${P.verified===false?'<button class="b" onclick="vfOpen()">本人確認をする</button>':''}</div></div>
+  <div class=card><dl><dt>名前</dt><dd>${e(P.last+' '+P.first)}</dd><dt>ログインID</dt><dd>${e(P.sid)}</dd><dt>シリアルコード</dt><dd>${e(P.serial||'なし')}</dd><dt>本人確認</dt><dd>${P.verified===false?'まだ':'済み'}</dd><dt>パスワード</dt><dd>********</dd></dl><div style="margin-top:12px">${P.verified===false?'<button class="b" onclick="vfOpen()">本人確認をする</button>':''}<button class="b g" onclick="vfNameStart()">名前・学籍番号を変更する</button></div></div>
   <details><summary>パスワードを変更する</summary><input id=op type=password placeholder=現在のパスワード><input id=n1 type=password placeholder=新しいパスワード><input id=n2 type=password placeholder=新しいパスワード(確認)>
    <p class=s>${PWMSG}</p><button class="b big" onclick=chgPw()>変更する</button></details>
   <details ontoggle="if(this.open)npRender('#npbox')"><summary>通知の設定</summary><div id=npbox><p class=s>読み込み中…</p></div></details>
